@@ -372,8 +372,8 @@ test('every button has a tooltip that is hidden until the pointer is over it', a
   }
   // a tip is a floating popup a hover reveals: out of the flow, so showing it moves nothing
   expect(drawn).toMatch(/"position":"absolute","top":1,"left":0,"display":"none"[^}]*\},"hover":\{"display":"flex"\},"children":\[\{"type":"Text","props":\{"color":"#ffffff","wrap":"truncate-end"\},"children":\["auto-send after each reply"/)
-  // card tips float above the card's buttons, header tips on the right open leftwards
-  expect(drawn).toMatch(/"position":"absolute","top":-1,"right":0[^\]]*"delete"/)
+  // card tips float under the card buttons, in the gap between cards, header tips on the right open leftwards
+  expect(drawn).toMatch(/"position":"absolute","top":1,"right":0[^\]]*"delete"/)
   expect(drawn).toMatch(/"position":"absolute","top":1,"right":0[^\]]*"next page"/)
 })
 
@@ -468,7 +468,7 @@ test('cards start as frosted glass on the desktop, and solid on the terminal', a
   await $.session.start(started)
   const desk = await $.ui.mount(band('desktop'))
   await queue(desk, 'glassy')
-  expect(JSON.stringify(await desk.drawn())).toContain('"borderColor":"rgba(255,255,255,0.32)","backgroundColor":"rgba(255,255,255,0.11)"')
+  expect(JSON.stringify(await desk.drawn())).toContain('"backgroundColor":"rgba(255,255,255,0.11)"')
 
   const term = await $.ui.mount(band('terminal'))
   expect(JSON.stringify(await term.drawn())).toContain('"backgroundColor":"#2f2f33"')
@@ -478,12 +478,20 @@ test('popups wear the card color: frosted for glass, lighter for a solid color',
   boot(on)
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
-  expect(JSON.stringify(await ui.drawn())).toContain('"backgroundColor":"rgba(36,36,40,0.9)"')
+  expect(JSON.stringify(await ui.drawn())).toContain('"backgroundColor":"rgba(62,62,68,0.96)"')
 
   await ui.press({ key: 'tone' }) // the first solid color, #3a2e28
   const drawn = JSON.stringify(await ui.drawn())
-  expect(drawn).not.toContain('rgba(36,36,40,0.9)')
+  expect(drawn).not.toContain('rgba(62,62,68,0.96)')
   expect(drawn).toMatch(/"position":"absolute","top":1,"left":0,"display":"none"[^}]*"backgroundColor":"#[0-9a-f]{6}"\},"hover"/)
+})
+
+test('cards have no border', async ($, on) => {
+  boot(on)
+  await $.session.start(started)
+  const ui = await $.ui.mount(band('desktop'))
+  await queue(ui, 'no frame')
+  expect(JSON.stringify(await ui.drawn())).not.toContain('"borderStyle"')
 })
 
 test('the /queue reply says which version is running', async ($, on) => {

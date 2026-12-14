@@ -4,7 +4,7 @@ import type { Register } from 'claude-code'
 import type { Flash, QueuedPrompt } from '../types'
 
 const PANE = 'prompt-queue'
-const VERSION = '0.5.0'
+const VERSION = '0.6.5' // keep in step with .claude-plugin/plugin.json
 const items = atom({ plugin: 'prompt-queue', key: 'items' } as const, [])
 const isOpen = atom({ plugin: 'prompt-queue', key: 'isOpen' } as const, true)
 const mode = atom({ plugin: 'prompt-queue', key: 'mode' } as const, 'band')
@@ -40,10 +40,10 @@ const FADE = [0.9, 0.6, 0.35, 0.15]
 
 const BUDGET: Record<string, number> = { S: 5, M: 9, L: 15 }
 // card fills: warm Claude-ish brown, slate, and the live theme colours
-// the first is frosted glass: a see-through fill with a light rim. The app cannot blur what is behind a
+// the first is frosted glass: a see-through fill with no border. The app cannot blur what is behind a
 // card, so the glass is a translucent tint; the terminal has no see-through colors and gets a solid one.
-const TONES: { bg: string; fg?: string; rim?: string; solid?: string; pop?: string }[] = [
-  { bg: 'rgba(255,255,255,0.11)', rim: 'rgba(255,255,255,0.32)', solid: '#2f2f33', pop: 'rgba(36,36,40,0.9)' },
+const TONES: { bg: string; fg?: string; solid?: string; pop?: string }[] = [
+  { bg: 'rgba(255,255,255,0.11)', solid: '#2f2f33', pop: 'rgba(62,62,68,0.96)' },
   { bg: '#3a2e28' },
   { bg: '#2b303b' },
   { bg: 'claude', fg: 'inverseText' },
@@ -361,14 +361,14 @@ export const register: Register = on => {
     }
 
     // no native tooltip exists, so each button carries a small popup that floats over the band on hover,
-    // out of the flow (position absolute), so showing it moves nothing. Cards: above, right-aligned;
-    // header: below, aligned to the side of the band the button sits on.
+    // out of the flow (position absolute), so showing it moves nothing. Cards: below the button, right-aligned, in the gap between cards;
+    // header: below too, aligned to the side of the band the button sits on.
     const tip = (name: string, button: unknown, text: string, at: 'card' | 'left' | 'right' = 'left') => (
       <Box key={'tip-' + name} flexDirection="row" alignItems="center">
         {button}
         <Box
           position="absolute"
-          {...(at === 'card' ? { top: -1, right: 0 } : at === 'right' ? { top: 1, right: 0 } : { top: 1, left: 0 })}
+          {...(at === 'card' ? { top: 1, right: 0 } : at === 'right' ? { top: 1, right: 0 } : { top: 1, left: 0 })}
           display="none"
           hover={{ display: 'flex' }}
           flexShrink={0}
@@ -405,8 +405,6 @@ export const register: Register = on => {
           marginRight={1}
           marginBottom={1}
           paddingX={1}
-          borderStyle="round"
-          borderColor={lit ? fill : (look as { rim?: string }).rim ?? fill}
           backgroundColor={fill}
         >
           <Box flexGrow={1} flexShrink={1}>
@@ -422,7 +420,7 @@ export const register: Register = on => {
               flexDirection="row"
               gap={1}
               paddingX={1}
-              backgroundColor={fill}
+              backgroundColor={popBg}
             >
               {top}{up}{dn}{ed}{go}{del}
             </Box>
