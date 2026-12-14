@@ -252,15 +252,15 @@ test('auto-send: the count is its own setting, and one press of the switch turns
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
 
-  expect(await text(ui, 'limit')).toContain('×3')
+  expect(await text(ui, 'limit')).toContain('send 3 ▾')
   await ui.press({ key: 'limit' })
-  expect(await text(ui, 'limit')).toContain('×5')
+  expect(await text(ui, 'limit')).toContain('send 5 ▾')
 
   await ui.press({ key: 'auto' })
   expect(await text(ui, 'limit')).toContain('5 left')
   await ui.press({ key: 'auto' }) // a single press turns it off, whatever the count
   expect(await text(ui, 'auto')).toContain('Off')
-  expect(await text(ui, 'limit')).toContain('×5')
+  expect(await text(ui, 'limit')).toContain('send 5 ▾')
 })
 
 test('auto-send: hovering the count or the delay offers every choice to pick directly', async ($, on) => {
@@ -269,9 +269,9 @@ test('auto-send: hovering the count or the delay offers every choice to pick dir
   const ui = await $.ui.mount(band('desktop'))
 
   await ui.press({ key: 'lim-10' })
-  expect(await text(ui, 'limit')).toContain('×10')
+  expect(await text(ui, 'limit')).toContain('send 10 ▾')
   await ui.press({ key: 'lim--1' })
-  expect(await text(ui, 'limit')).toContain('×∞')
+  expect(await text(ui, 'limit')).toContain('send ∞ ▾')
 
   await ui.press({ key: 'dly-30' })
   expect(await text(ui, 'delay')).toContain('30s')
@@ -301,7 +301,7 @@ test('auto-send: stops by itself once the count is used up', async ($, on) => {
   await ui.press({ key: 'limit' }) // 10
   await ui.press({ key: 'limit' }) // no limit
   await ui.press({ key: 'limit' }) // 1
-  expect(await text(ui, 'limit')).toContain('×1')
+  expect(await text(ui, 'limit')).toContain('send 1 ▾')
   await ui.press({ key: 'auto' })
 
   await $.turn.complete(turnDone)
@@ -451,6 +451,27 @@ test('Add with an empty prompt box queues nothing', async ($, on) => {
   await queue(ui, '   ')
 
   expect(await ui.find({ type: 'Button', text: '✕' })).toBeUndefined()
+})
+
+test('the count and delay menus pop up over the band, so opening them moves nothing', async ($, on) => {
+  boot(on)
+  await $.session.start(started)
+  const ui = await $.ui.mount(band('desktop'))
+  const drawn = JSON.stringify(await ui.drawn())
+
+  expect(drawn).toMatch(/"position":"absolute","top":1,"left":0,"display":"none"[^}]*\},"hover":\{"display":"flex"\},"children":\[\{"type":"Text","props":\{"color":"#ffffff"\},"children":\["send"/)
+  expect(drawn).toMatch(/"position":"absolute","top":1,"left":0,"display":"none"[^}]*\},"hover":\{"display":"flex"\},"children":\[\{"type":"Text","props":\{"color":"#ffffff"\},"children":\["wait"/)
+})
+
+test('cards start as frosted glass on the desktop, and solid on the terminal', async ($, on) => {
+  boot(on)
+  await $.session.start(started)
+  const desk = await $.ui.mount(band('desktop'))
+  await queue(desk, 'glassy')
+  expect(JSON.stringify(await desk.drawn())).toContain('"borderColor":"rgba(255,255,255,0.22)","backgroundColor":"rgba(255,255,255,0.07)"')
+
+  const term = await $.ui.mount(band('terminal'))
+  expect(JSON.stringify(await term.drawn())).toContain('"backgroundColor":"#2f2f33"')
 })
 
 test('the /queue reply says which version is running', async ($, on) => {

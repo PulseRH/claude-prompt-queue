@@ -39,7 +39,10 @@ const FADE = [0.9, 0.6, 0.35, 0.15]
 
 const BUDGET: Record<string, number> = { S: 5, M: 9, L: 15 }
 // card fills: warm Claude-ish brown, slate, and the live theme colours
-const TONES: { bg: string; fg?: string }[] = [
+// the first is frosted glass: a see-through fill with a light rim. The app cannot blur what is behind a
+// card, so the glass is a translucent tint; the terminal has no see-through colors and gets a solid one.
+const TONES: { bg: string; fg?: string; rim?: string; solid?: string }[] = [
+  { bg: 'rgba(255,255,255,0.07)', rim: 'rgba(255,255,255,0.22)', solid: '#2f2f33' },
   { bg: '#3a2e28' },
   { bg: '#2b303b' },
   { bg: 'claude', fg: 'inverseText' },
@@ -155,7 +158,8 @@ export const register: Register = on => {
 
     const nc = (await read($, numCols)) as number
     const toneIdx = (await read($, tone)) as number
-    const look = TONES[toneIdx % TONES.length]
+    const tone_ = TONES[toneIdx % TONES.length]
+    const look = e.surface === 'terminal' && tone_.solid ? { bg: tone_.solid } : tone_
     const moved = (await read($, flash)) as Flash | null
 
     const cols = Math.max(20, e.props.bodyColumns ?? 80)
@@ -398,7 +402,7 @@ export const register: Register = on => {
           marginBottom={1}
           paddingX={1}
           borderStyle="round"
-          borderColor={fill}
+          borderColor={lit ? fill : (look as { rim?: string }).rim ?? fill}
           backgroundColor={fill}
         >
           <Box flexGrow={1} flexShrink={1}>
@@ -454,13 +458,13 @@ export const register: Register = on => {
           {tip('auto', <Button key="auto" variant={auto ? 'primary' : 'secondary'} onPress={toggleAuto}>
             {auto ? '⚡ On' : '⚡ Off'}
           </Button>, 'auto-send after each reply')}
-          {/* each of these reveals its own choices beside it on hover: wider, never taller */}
+          {/* each opens a popup menu under it on hover, floating over the band: nothing moves */}
           <Box key="limgrp" flexDirection="row" alignItems="center">
             <Button key="limit" plain onPress={cycleLimit}>
-              {auto ? (left < 0 ? '∞ left' : left + ' left') : '×' + (limit < 0 ? '∞' : limit)}
+              {auto ? (left < 0 ? '∞ left' : left + ' left') : 'send ' + (limit < 0 ? '∞' : limit) + ' ▾'}
             </Button>
-            <Box display="none" hover={{ display: 'flex' }} flexDirection="row" gap={1} marginLeft={1}>
-              <Text dimColor>send</Text>
+            <Box position="absolute" top={1} left={0} display="none" hover={{ display: 'flex' }} flexDirection="row" gap={1} paddingX={1} backgroundColor={TIP_BG}>
+              <Text color={TIP_FG}>send</Text>
               {LIMITS.map(n => (
                 <Button key={'lim-' + n} plain variant={n === limit ? 'primary' : 'secondary'} onPress={() => setLimit(n)}>
                   {n < 0 ? '∞' : String(n)}
@@ -469,9 +473,9 @@ export const register: Register = on => {
             </Box>
           </Box>
           <Box key="dlygrp" flexDirection="row" alignItems="center">
-            <Button key="delay" plain onPress={cycleDelay}>{'⏱ ' + secs + 's'}</Button>
-            <Box display="none" hover={{ display: 'flex' }} flexDirection="row" gap={1} marginLeft={1}>
-              <Text dimColor>wait</Text>
+            <Button key="delay" plain onPress={cycleDelay}>{'⏱ ' + secs + 's ▾'}</Button>
+            <Box position="absolute" top={1} left={0} display="none" hover={{ display: 'flex' }} flexDirection="row" gap={1} paddingX={1} backgroundColor={TIP_BG}>
+              <Text color={TIP_FG}>wait</Text>
               {DELAYS.map(s => (
                 <Button key={'dly-' + s} plain variant={s === secs ? 'primary' : 'secondary'} onPress={() => setDelay(s)}>
                   {s + 's'}
