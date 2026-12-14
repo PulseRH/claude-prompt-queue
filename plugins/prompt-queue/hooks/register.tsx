@@ -15,6 +15,9 @@ const numCols = atom({ plugin: 'prompt-queue', key: 'numCols' } as const, 2)
 const tone = atom({ plugin: 'prompt-queue', key: 'tone' } as const, 0)
 const isHover = atom({ plugin: 'prompt-queue', key: 'isHover' } as const, true)
 const editId = atom({ plugin: 'prompt-queue', key: 'editId' } as const, '')
+// tooltip popup colors, like a Windows 11 dark tooltip
+const TIP_BG = '#2b2b2b'
+const TIP_FG = '#ffffff'
 const draft = atom({ plugin: 'prompt-queue', key: 'draft' } as const, '')
 const rev = atom({ plugin: 'prompt-queue', key: 'rev' } as const, 0)
 // the ⋯ settings kept open by a click (a hover only peeks)
@@ -353,12 +356,22 @@ export const register: Register = on => {
       else await $.ui.close({ id: PANE })
     }
 
-    // no native tooltip exists, so a button's name appears beside it while the pointer is over it
-    const tip = (name: string, button: unknown, text: string) => (
+    // no native tooltip exists, so each button carries a small popup that floats over the band on hover,
+    // out of the flow (position absolute), so showing it moves nothing. Cards: above, right-aligned;
+    // header: below, aligned to the side of the band the button sits on.
+    const tip = (name: string, button: unknown, text: string, at: 'card' | 'left' | 'right' = 'left') => (
       <Box key={'tip-' + name} flexDirection="row" alignItems="center">
         {button}
-        <Box display="none" hover={{ display: 'flex' }} marginLeft={1}>
-          <Text dimColor>{text}</Text>
+        <Box
+          position="absolute"
+          {...(at === 'card' ? { top: -1, right: 0 } : at === 'right' ? { top: 1, right: 0 } : { top: 1, left: 0 })}
+          display="none"
+          hover={{ display: 'flex' }}
+          flexShrink={0}
+          paddingX={1}
+          backgroundColor={TIP_BG}
+        >
+          <Text color={TIP_FG} wrap="truncate-end">{text}</Text>
         </Box>
       </Box>
     )
@@ -370,12 +383,12 @@ export const register: Register = on => {
       const cap = lines * width - 4
       const body = item.text.length > cap ? item.text.slice(0, Math.max(1, cap - 1)) + '…' : item.text
       // the first prompt is already at the top, so it gets no jump-to-top button
-      const top = n > 1 ? tip('top-' + item.id, <Button key={'top-' + item.id} plain onPress={() => toTop(item.id)}>⇈</Button>, 'to top') : null
-      const up = tip('up-' + item.id, <Button key={'up-' + item.id} plain onPress={() => move(item.id, -1)}>↑</Button>, 'up one')
-      const dn = tip('dn-' + item.id, <Button key={'dn-' + item.id} plain onPress={() => move(item.id, 1)}>↓</Button>, 'down one')
-      const ed = tip('edit-' + item.id, <Button key={'edit-' + item.id} plain onPress={() => startEdit(item)}>✎</Button>, 'edit')
-      const go = tip('send-' + item.id, <Button key={'send-' + item.id} variant="primary" onPress={() => send(item)}>➤</Button>, 'send now')
-      const del = tip('del-' + item.id, <Button key={'del-' + item.id} dimColor onPress={() => remove(item.id)}>✕</Button>, 'delete')
+      const top = n > 1 ? tip('top-' + item.id, <Button key={'top-' + item.id} plain onPress={() => toTop(item.id)}>⇈</Button>, 'to top', 'card') : null
+      const up = tip('up-' + item.id, <Button key={'up-' + item.id} plain onPress={() => move(item.id, -1)}>↑</Button>, 'up one', 'card')
+      const dn = tip('dn-' + item.id, <Button key={'dn-' + item.id} plain onPress={() => move(item.id, 1)}>↓</Button>, 'down one', 'card')
+      const ed = tip('edit-' + item.id, <Button key={'edit-' + item.id} plain onPress={() => startEdit(item)}>✎</Button>, 'edit', 'card')
+      const go = tip('send-' + item.id, <Button key={'send-' + item.id} variant="primary" onPress={() => send(item)}>➤</Button>, 'send now', 'card')
+      const del = tip('del-' + item.id, <Button key={'del-' + item.id} dimColor onPress={() => remove(item.id)}>✕</Button>, 'delete', 'card')
 
       const lit = moved && moved.id === item.id ? moved : null
       const fill = lit ? (isHex(look.bg) ? mix(look.bg, ACCENT, FADE[lit.step]) : lit.step < 2 ? ACCENT : look.bg) : look.bg
@@ -477,20 +490,20 @@ export const register: Register = on => {
           </Box>
         )}
         <Box flexShrink={0} flexDirection="row" gap={1}>
-          {tip('prev', <Button key="prev" plain dimColor={hist.length === 0} onPress={prev}>‹</Button>, 'previous page')}
+          {tip('prev', <Button key="prev" plain dimColor={hist.length === 0} onPress={prev}>‹</Button>, 'previous page', 'right')}
           <Text dimColor wrap="truncate-end">
             {list.length === 0 ? '0' : `${from + 1}-${from + shown}/${list.length}`}
           </Text>
-          {tip('next', <Button key="next" plain dimColor={from + shown >= list.length} onPress={next_}>›</Button>, 'next page')}
+          {tip('next', <Button key="next" plain dimColor={from + shown >= list.length} onPress={next_}>›</Button>, 'next page', 'right')}
         </Box>
         <Box key="moregrp" flexDirection="row" alignItems="center" gap={1}>
-          {tip('more', <Button key="more" plain onPress={toggleMore}>⋯</Button>, moreOpen ? 'hide settings' : 'settings')}
+          {tip('more', <Button key="more" plain onPress={toggleMore}>⋯</Button>, moreOpen ? 'hide settings' : 'settings', 'right')}
           <Box display={moreOpen ? 'flex' : 'none'} {...(moreOpen ? {} : { hover: { display: 'flex' } })} flexDirection="row" gap={1}>
-            {isBand && tip('size', <Button key="size" plain onPress={cycleSize}>{'⤢ ' + sz}</Button>, 'band height')}
-            {tip('cols', <Button key="cols" plain onPress={cycleCols}>{'▥ ' + nc}</Button>, 'columns')}
-            {tip('hov', <Button key="hov" plain onPress={toggleHover}>{hoverMode ? '◉' : '○'}</Button>, 'card buttons on hover')}
-            {tip('tone', <Button key="tone" plain onPress={cycleTone}>◐</Button>, 'card color')}
-            {tip('where', <Button key="where" plain onPress={toggleWhere}>{isBand ? '◨' : '⬒'}</Button>, isBand ? 'side window' : 'above input')}
+            {isBand && tip('size', <Button key="size" plain onPress={cycleSize}>{'⤢ ' + sz}</Button>, 'band height', 'right')}
+            {tip('cols', <Button key="cols" plain onPress={cycleCols}>{'▥ ' + nc}</Button>, 'columns', 'right')}
+            {tip('hov', <Button key="hov" plain onPress={toggleHover}>{hoverMode ? '◉' : '○'}</Button>, 'card buttons on hover', 'right')}
+            {tip('tone', <Button key="tone" plain onPress={cycleTone}>◐</Button>, 'card color', 'right')}
+            {tip('where', <Button key="where" plain onPress={toggleWhere}>{isBand ? '◨' : '⬒'}</Button>, isBand ? 'side window' : 'above input', 'right')}
           </Box>
         </Box>
       </Box>

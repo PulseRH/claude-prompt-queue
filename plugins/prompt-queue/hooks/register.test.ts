@@ -352,7 +352,7 @@ test('hover mode: the icons are in the card but hidden until the pointer is over
   await queue(ui, 'hover me')
 
   // the card's icon strip floats over its corner and starts hidden
-  const stripHidden = async () => /"position":"absolute"[^}]*"display":"none"/.test(JSON.stringify(await ui.drawn()))
+  const stripHidden = async () => /"position":"absolute","top":0,"right":0,"display":"none"/.test(JSON.stringify(await ui.drawn()))
   expect(await stripHidden()).toBe(true)
 
   await ui.press({ key: 'hov' }) // hover mode off: card icons always shown
@@ -370,8 +370,11 @@ test('every button has a tooltip that is hidden until the pointer is over it', a
   for (const name of ['auto-send after each reply', 'previous page', 'next page', 'band height', 'columns', 'card color', 'to top', 'up one', 'down one', 'edit', 'send now', 'delete']) {
     expect(drawn).toContain(`"${name}"`)
   }
-  // a tip is a hidden box that a hover reveals
-  expect(drawn).toMatch(/"display":"none"[^}]*\},"hover":\{"display":"flex"\},"children":\[\{"type":"Text","props":\{"dimColor":true\},"children":\["auto-send after each reply"/)
+  // a tip is a floating popup a hover reveals: out of the flow, so showing it moves nothing
+  expect(drawn).toMatch(/"position":"absolute","top":1,"left":0,"display":"none"[^}]*\},"hover":\{"display":"flex"\},"children":\[\{"type":"Text","props":\{"color":"#ffffff","wrap":"truncate-end"\},"children":\["auto-send after each reply"/)
+  // card tips float above the card's buttons, header tips on the right open leftwards
+  expect(drawn).toMatch(/"position":"absolute","top":-1,"right":0[^\]]*"delete"/)
+  expect(drawn).toMatch(/"position":"absolute","top":1,"right":0[^\]]*"next page"/)
 })
 
 test('the queue survives a restart through the store', async ($, on) => {
