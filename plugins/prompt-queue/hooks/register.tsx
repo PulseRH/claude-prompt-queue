@@ -16,6 +16,7 @@ const tone = atom({ plugin: 'prompt-queue', key: 'tone' } as const, 0)
 const isHover = atom({ plugin: 'prompt-queue', key: 'isHover' } as const, true)
 const editId = atom({ plugin: 'prompt-queue', key: 'editId' } as const, '')
 // tooltip popup colors, like a Windows 11 dark tooltip
+// popups when the card color has no frosted look of its own: a Windows 11 dark tooltip
 const TIP_BG = '#2b2b2b'
 const TIP_FG = '#ffffff'
 const draft = atom({ plugin: 'prompt-queue', key: 'draft' } as const, '')
@@ -41,8 +42,8 @@ const BUDGET: Record<string, number> = { S: 5, M: 9, L: 15 }
 // card fills: warm Claude-ish brown, slate, and the live theme colours
 // the first is frosted glass: a see-through fill with a light rim. The app cannot blur what is behind a
 // card, so the glass is a translucent tint; the terminal has no see-through colors and gets a solid one.
-const TONES: { bg: string; fg?: string; rim?: string; solid?: string }[] = [
-  { bg: 'rgba(255,255,255,0.07)', rim: 'rgba(255,255,255,0.22)', solid: '#2f2f33' },
+const TONES: { bg: string; fg?: string; rim?: string; solid?: string; pop?: string }[] = [
+  { bg: 'rgba(255,255,255,0.11)', rim: 'rgba(255,255,255,0.32)', solid: '#2f2f33', pop: 'rgba(36,36,40,0.9)' },
   { bg: '#3a2e28' },
   { bg: '#2b303b' },
   { bg: 'claude', fg: 'inverseText' },
@@ -160,6 +161,9 @@ export const register: Register = on => {
     const toneIdx = (await read($, tone)) as number
     const tone_ = TONES[toneIdx % TONES.length]
     const look = e.surface === 'terminal' && tone_.solid ? { bg: tone_.solid } : tone_
+    // popups wear the card color: frosted glass gets a frosted popup, a solid color a slightly lighter one
+    const popBg = (look as { pop?: string }).pop ?? (isHex(look.bg) ? mix(look.bg, '#ffffff', 0.08) : look.bg)
+    const popFg = look.fg ?? TIP_FG
     const moved = (await read($, flash)) as Flash | null
 
     const cols = Math.max(20, e.props.bodyColumns ?? 80)
@@ -369,9 +373,9 @@ export const register: Register = on => {
           hover={{ display: 'flex' }}
           flexShrink={0}
           paddingX={1}
-          backgroundColor={TIP_BG}
+          backgroundColor={popBg}
         >
-          <Text color={TIP_FG} wrap="truncate-end">{text}</Text>
+          <Text color={popFg} wrap="truncate-end">{text}</Text>
         </Box>
       </Box>
     )
@@ -463,8 +467,8 @@ export const register: Register = on => {
             <Button key="limit" plain onPress={cycleLimit}>
               {auto ? (left < 0 ? '∞ left' : left + ' left') : 'send ' + (limit < 0 ? '∞' : limit) + ' ▾'}
             </Button>
-            <Box position="absolute" top={1} left={0} display="none" hover={{ display: 'flex' }} flexDirection="row" gap={1} paddingX={1} backgroundColor={TIP_BG}>
-              <Text color={TIP_FG}>send</Text>
+            <Box position="absolute" top={1} left={0} display="none" hover={{ display: 'flex' }} flexDirection="row" gap={1} paddingX={1} backgroundColor={popBg}>
+              <Text color={popFg}>send</Text>
               {LIMITS.map(n => (
                 <Button key={'lim-' + n} plain variant={n === limit ? 'primary' : 'secondary'} onPress={() => setLimit(n)}>
                   {n < 0 ? '∞' : String(n)}
@@ -474,8 +478,8 @@ export const register: Register = on => {
           </Box>
           <Box key="dlygrp" flexDirection="row" alignItems="center">
             <Button key="delay" plain onPress={cycleDelay}>{'⏱ ' + secs + 's ▾'}</Button>
-            <Box position="absolute" top={1} left={0} display="none" hover={{ display: 'flex' }} flexDirection="row" gap={1} paddingX={1} backgroundColor={TIP_BG}>
-              <Text color={TIP_FG}>wait</Text>
+            <Box position="absolute" top={1} left={0} display="none" hover={{ display: 'flex' }} flexDirection="row" gap={1} paddingX={1} backgroundColor={popBg}>
+              <Text color={popFg}>wait</Text>
               {DELAYS.map(s => (
                 <Button key={'dly-' + s} plain variant={s === secs ? 'primary' : 'secondary'} onPress={() => setDelay(s)}>
                   {s + 's'}

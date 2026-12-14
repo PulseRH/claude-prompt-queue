@@ -468,10 +468,22 @@ test('cards start as frosted glass on the desktop, and solid on the terminal', a
   await $.session.start(started)
   const desk = await $.ui.mount(band('desktop'))
   await queue(desk, 'glassy')
-  expect(JSON.stringify(await desk.drawn())).toContain('"borderColor":"rgba(255,255,255,0.22)","backgroundColor":"rgba(255,255,255,0.07)"')
+  expect(JSON.stringify(await desk.drawn())).toContain('"borderColor":"rgba(255,255,255,0.32)","backgroundColor":"rgba(255,255,255,0.11)"')
 
   const term = await $.ui.mount(band('terminal'))
   expect(JSON.stringify(await term.drawn())).toContain('"backgroundColor":"#2f2f33"')
+})
+
+test('popups wear the card color: frosted for glass, lighter for a solid color', async ($, on) => {
+  boot(on)
+  await $.session.start(started)
+  const ui = await $.ui.mount(band('desktop'))
+  expect(JSON.stringify(await ui.drawn())).toContain('"backgroundColor":"rgba(36,36,40,0.9)"')
+
+  await ui.press({ key: 'tone' }) // the first solid color, #3a2e28
+  const drawn = JSON.stringify(await ui.drawn())
+  expect(drawn).not.toContain('rgba(36,36,40,0.9)')
+  expect(drawn).toMatch(/"position":"absolute","top":1,"left":0,"display":"none"[^}]*"backgroundColor":"#[0-9a-f]{6}"\},"hover"/)
 })
 
 test('the /queue reply says which version is running', async ($, on) => {
