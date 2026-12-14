@@ -4,7 +4,7 @@ import type { Register } from 'claude-code'
 import type { Flash, QueuedPrompt } from '../types'
 
 const PANE = 'prompt-queue'
-const VERSION = '0.6.5' // keep in step with .claude-plugin/plugin.json
+const VERSION = '0.6.6' // keep in step with .claude-plugin/plugin.json
 const items = atom({ plugin: 'prompt-queue', key: 'items' } as const, [])
 const isOpen = atom({ plugin: 'prompt-queue', key: 'isOpen' } as const, true)
 const mode = atom({ plugin: 'prompt-queue', key: 'mode' } as const, 'band')
@@ -446,10 +446,9 @@ export const register: Register = on => {
 
     const twoRows = !isBand || sz === 'L'
     const field = (
-      <Box flexGrow={1} flexShrink={1} flexDirection="row" alignItems="center" gap={1}>
+      <Box flexGrow={1} flexShrink={0} flexDirection="row" alignItems="center" gap={1}>
         {tip('add', <Button key="add" variant="primary" onPress={add}>{editing ? '✓ Save card' : '＋ Add prompt'}</Button>,
           editing ? 'save the prompt box into the card' : 'move the prompt box text into a new card')}
-        <Text dimColor wrap="truncate-end">{editing ? 'editing a card in the prompt box below' : 'type in the prompt box below'}</Text>
       </Box>
     )
 
