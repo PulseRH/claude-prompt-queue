@@ -422,17 +422,15 @@ test('queues saved by older versions join the project queue: the old shared one 
   expect(await ui.find({ text: /this thread queue/ })).toBeDefined()
 })
 
-test('the less used settings sit behind ⋯: hidden until hovered, and a click keeps them open', async ($, on) => {
+test('the settings are always shown, with no ⋯ menu', async ($, on) => {
   boot(on)
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
-  const settingsHidden = async () => /"display":"none","flexDirection":"row","gap":1\},"hover":\{"display":"flex"\},"children":\[\{"type":"Box","props":\{"key":"tip-size"/.test(JSON.stringify(await ui.drawn()))
+  const drawn = JSON.stringify(await ui.drawn())
 
-  expect(await settingsHidden()).toBe(true)
-  await ui.press({ key: 'more' })
-  expect(await settingsHidden()).toBe(false)
-  await ui.press({ key: 'more' })
-  expect(await settingsHidden()).toBe(true)
+  for (const key of ['size', 'cols', 'hov', 'tone', 'where']) expect(await ui.find({ key })).toBeDefined()
+  expect(await ui.find({ key: 'more' })).toBeUndefined()
+  expect(drawn).toMatch(/"key":"settings","flexDirection":"row","alignItems":"center","gap":1\},"children":\[\{"type":"Box","props":\{"key":"tip-size"/)
 })
 
 test('at band height L the Add row gets its own row and the controls go on a second row', async ($, on) => {

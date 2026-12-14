@@ -195,7 +195,6 @@ export const register: Register = on => {
     const left = (await read($, autoLeft)) as number
     const secs = (await read($, delay)) as number
     const ticking = (await read($, countdown)) as number
-    const moreOpen = (await read($, isMoreOpen)) as boolean
     const editing = (await read($, editId)) as string
 
     // re-read before every change so this thread never overwrites what another thread of the project wrote
@@ -221,9 +220,6 @@ export const register: Register = on => {
       await update($, editId, () => '')
       await update($, rev, (n: number) => n + 1)
       await $.prompt.fill({ text: '', mode: 'replace' })
-    }
-    const toggleMore = async () => {
-      await update($, isMoreOpen, (v: boolean) => !v)
     }
     // Edit puts the card's text in the prompt box; Save takes it back. A draft already there is kept safe.
     const startEdit = async (item: QueuedPrompt) => {
@@ -496,15 +492,12 @@ export const register: Register = on => {
           </Text>
           {tip('next', <Button key="next" plain dimColor={from + shown >= list.length} onPress={next_}>›</Button>, 'next page', 'right')}
         </Box>
-        <Box key="moregrp" flexDirection="row" alignItems="center" gap={1}>
-          {tip('more', <Button key="more" plain onPress={toggleMore}>⋯</Button>, moreOpen ? 'hide settings' : 'settings', 'right')}
-          <Box display={moreOpen ? 'flex' : 'none'} {...(moreOpen ? {} : { hover: { display: 'flex' } })} flexDirection="row" gap={1}>
+        <Box key="settings" flexDirection="row" alignItems="center" gap={1}>
             {isBand && tip('size', <Button key="size" plain onPress={cycleSize}>{'⤢ ' + sz}</Button>, 'band height', 'right')}
             {tip('cols', <Button key="cols" plain onPress={cycleCols}>{'▥ ' + nc}</Button>, 'columns', 'right')}
             {tip('hov', <Button key="hov" plain onPress={toggleHover}>{hoverMode ? '◉' : '○'}</Button>, 'card buttons on hover', 'right')}
             {tip('tone', <Button key="tone" plain onPress={cycleTone}>◐</Button>, 'card color', 'right')}
-            {tip('where', <Button key="where" plain onPress={toggleWhere}>{isBand ? '◨' : '⬒'}</Button>, isBand ? 'side window' : 'above input', 'right')}
-          </Box>
+          {tip('where', <Button key="where" plain onPress={toggleWhere}>{isBand ? '◨' : '⬒'}</Button>, isBand ? 'side window' : 'above input', 'right')}
         </Box>
       </Box>
     )
