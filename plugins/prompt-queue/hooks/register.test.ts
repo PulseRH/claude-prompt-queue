@@ -2,6 +2,8 @@ import { expect, mock, test } from 'claude-code/testing'
 
 // the kit's bottom: what the engine itself answers beneath the plugin
 let clock: ReturnType<typeof mock.clock>
+// the main prompt box, as $.prompt.read and $.prompt.fill see it
+const box = { text: '' }
 const boot = (on: Parameters<Parameters<typeof test>[1]>[1], entries?: Record<string, unknown>, sessionId = 's1', root = '/proj') => {
   const sent: string[] = []
   mock.store(on, entries)
@@ -17,7 +19,19 @@ const boot = (on: Parameters<Parameters<typeof test>[1]>[1], entries?: Record<st
   on('ui.focus', async () => ({}) as never)
   on('session.id', async () => ({ value: sessionId }) as never)
   on('session.root', async () => ({ value: root }) as never)
+  box.text = ''
+  on('prompt.read', async () => ({ value: { text: box.text, cursor: box.text.length } }) as never)
+  on('prompt.fill', async (_$, e) => {
+    box.text = e.mode === 'append' ? box.text + e.text : e.text
+    return { isFilled: true } as never
+  })
   return sent
+}
+
+// type into the prompt box, then press the band's Add
+const queue = async (ui: { press: (q: { key: string }) => Promise<unknown> }, text: string) => {
+  box.text = text
+  await ui.press({ key: 'add' })
 }
 
 const SURFACES = ['terminal', 'desktop'] as const
@@ -35,16 +49,17 @@ const turnDone = { reason: 'answer', answer: '', durationMs: 1, isAborted: false
 const started = { cwd: '/', surface: null, isInteractive: true } as never
 
 for (const surface of SURFACES) {
-  test(`${surface}: typing a prompt and pressing Enter queues a card`, async ($, on) => {
+  test(`${surface}: Add cuts the prompt box text into a new card`, async ($, on) => {
     boot(on)
     await $.session.start(started)
     const ui = await $.ui.mount(band(surface))
 
-    await ui.input({ key: 'new-0', text: 'write the docs' })
+    await queue(ui, 'write the docs')
 
     expect(await ui.find({ text: /write the docs/ })).toBeDefined()
+    expect(box.text).toBe('') // cut, not copied
     // empty input is ignored
-    await ui.input({ key: 'new-1', text: '   ' })
+    await queue(ui, '   ')
     expect(JSON.stringify(await ui.drawn())).not.toContain('"   "')
   })
 
@@ -52,7 +67,7 @@ for (const surface of SURFACES) {
     const sent = boot(on)
     await $.session.start(started)
     const ui = await $.ui.mount(band(surface))
-    await ui.input({ key: 'new-0', text: 'run the tests' })
+    await queue(ui, 'run the tests')
 
     const go = await ui.find({ type: 'Button', text: '➤' })
     expect(go?.key).toMatch(/^send-/)
@@ -66,7 +81,7 @@ for (const surface of SURFACES) {
     const sent = boot(on)
     await $.session.start(started)
     const ui = await $.ui.mount(band(surface))
-    await ui.input({ key: 'new-0', text: 'throw me away' })
+    await queue(ui, 'throw me away')
 
     const del = await ui.find({ type: 'Button', text: '✕' })
     await ui.press({ key: del!.key! })
@@ -79,8 +94,8 @@ for (const surface of SURFACES) {
     boot(on)
     await $.session.start(started)
     const ui = await $.ui.mount(band(surface))
-    await ui.input({ key: 'new-0', text: 'first one' })
-    await ui.input({ key: 'new-1', text: 'second one' })
+    await queue(ui, 'first one')
+    await queue(ui, 'second one')
 
     const before = JSON.stringify(await ui.drawn())
     expect(before.indexOf('first one')).toBeLessThan(before.indexOf('second one'))
@@ -96,7 +111,7 @@ for (const surface of SURFACES) {
     boot(on)
     await $.session.start(started)
     const ui = await $.ui.mount(band(surface))
-    for (const [i, t] of ['aaa', 'bbb', 'ccc'].entries()) await ui.input({ key: `new-${i}`, text: t })
+    for (const [i, t] of ['aaa', 'bbb', 'ccc'].entries()) await queue(ui, t)
 
     const ups = (await ui.findAll?.({ type: 'Button', text: '↑' })) ?? []
     const third = ups[2] ?? (await ui.find({ type: 'Button', text: '↑' }))
@@ -112,7 +127,7 @@ for (const surface of SURFACES) {
     boot(on)
     await $.session.start(started)
     const ui = await $.ui.mount(band(surface))
-    for (const [i, t] of ['aaa', 'bbb', 'ccc'].entries()) await ui.input({ key: `new-${i}`, text: t })
+    for (const [i, t] of ['aaa', 'bbb', 'ccc'].entries()) await queue(ui, t)
 
     const tops = await ui.findAll({ type: 'Button', text: '⇈' })
     expect(tops).toHaveLength(2) // cards 2 and 3 only
@@ -126,24 +141,52 @@ for (const surface of SURFACES) {
     expect(await ui.findAll({ type: 'Button', text: '⇈' })).toHaveLength(2)
   })
 
-  test(`${surface}: edit loads the text, Enter saves it in place`, async ($, on) => {
+  test(`${surface}: edit puts the card in the prompt box, Save writes it back`, async ($, on) => {
     boot(on)
     await $.session.start(started)
     const ui = await $.ui.mount(band(surface))
-    await ui.input({ key: 'new-0', text: 'old wording' })
+    await queue(ui, 'old wording')
+
+    const edit = await ui.find({ type: 'Button', text: '✎' })
+    await ui.press({ key: edit!.key! })
+    expect(box.text).toBe('old wording')
+    expect(await ui.find({ type: 'Button', text: /Save card/ })).toBeDefined()
+
+    box.text = 'new wording'
+    await ui.press({ key: 'add' })
+
+    expect(await ui.find({ text: /new wording/ })).toBeDefined()
+    expect(await ui.find({ text: /old wording/ })).toBeUndefined()
+    expect(box.text).toBe('')
+    expect(await ui.find({ type: 'Button', text: /Add prompt/ })).toBeDefined()
+  })
+
+  test(`${surface}: edit leaves a draft in the prompt box alone`, async ($, on) => {
+    boot(on)
+    await $.session.start(started)
+    const ui = await $.ui.mount(band(surface))
+    await queue(ui, 'a card')
+    box.text = 'my half-typed draft'
 
     const edit = await ui.find({ type: 'Button', text: '✎' })
     await ui.press({ key: edit!.key! })
 
-    const field = await ui.find({ type: 'Input' })
-    expect(field?.props.value).toBe('old wording')
-    expect(field?.props.label).toBe('Edit: ')
+    expect(box.text).toBe('my half-typed draft')
+    expect(await ui.find({ type: 'Button', text: /Save card/ })).toBeUndefined()
+  })
 
-    await ui.input({ key: field!.key!, text: 'new wording' })
+  test(`${surface}: cancel ends the edit and clears the prompt box`, async ($, on) => {
+    boot(on)
+    await $.session.start(started)
+    const ui = await $.ui.mount(band(surface))
+    await queue(ui, 'keep me')
+    const edit = await ui.find({ type: 'Button', text: '✎' })
+    await ui.press({ key: edit!.key! })
+    await ui.press({ key: 'cancel' })
 
-    expect(await ui.find({ text: /new wording/ })).toBeDefined()
-    expect(await ui.find({ text: /old wording/ })).toBeUndefined()
-    expect((await ui.find({ type: 'Input' }))?.props.label).toBe('Queue: ')
+    expect(box.text).toBe('')
+    expect(await ui.find({ text: /keep me/ })).toBeDefined()
+    expect(await ui.find({ type: 'Button', text: /Add prompt/ })).toBeDefined()
   })
 }
 
@@ -154,7 +197,7 @@ test('auto-send off: a finished turn leaves the queue alone', async ($, on) => {
   const sent = boot(on)
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
-  await ui.input({ key: 'new-0', text: 'later' })
+  await queue(ui, 'later')
 
   await $.turn.complete(turnDone)
   await clock.advance(60_000)
@@ -166,8 +209,8 @@ test('auto-send: on counts down visibly, then sends the first prompt', async ($,
   const sent = boot(on)
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
-  await ui.input({ key: 'new-0', text: 'one' })
-  await ui.input({ key: 'new-1', text: 'two' })
+  await queue(ui, 'one')
+  await queue(ui, 'two')
   await ui.press({ key: 'auto' })
   expect(await text(ui, 'auto')).toContain('On')
 
@@ -190,7 +233,7 @@ test('auto-send: Cancel stops the pending send and turns auto-send off', async (
   const sent = boot(on)
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
-  await ui.input({ key: 'new-0', text: 'one' })
+  await queue(ui, 'one')
   await ui.press({ key: 'auto' })
   await $.turn.complete(turnDone)
   await clock.advance(2000)
@@ -244,7 +287,7 @@ test('long prompts are not cut short on the desktop, where text is narrower than
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
   const long = 'word '.repeat(14).trim() // 69 characters
-  await ui.input({ key: 'new-0', text: long })
+  await queue(ui, long)
 
   expect(JSON.stringify(await ui.drawn())).not.toContain('…')
 })
@@ -253,7 +296,7 @@ test('auto-send: stops by itself once the count is used up', async ($, on) => {
   const sent = boot(on)
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
-  for (const [i, t] of ['a', 'b', 'c'].entries()) await ui.input({ key: `new-${i}`, text: t })
+  for (const [i, t] of ['a', 'b', 'c'].entries()) await queue(ui, t)
   await ui.press({ key: 'limit' }) // 5
   await ui.press({ key: 'limit' }) // 10
   await ui.press({ key: 'limit' }) // no limit
@@ -275,7 +318,7 @@ test('auto-send: an aborted turn does not start a countdown', async ($, on) => {
   const sent = boot(on)
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
-  await ui.input({ key: 'new-0', text: 'one' })
+  await queue(ui, 'one')
   await ui.press({ key: 'auto' })
 
   await $.turn.complete({ reason: 'aborted', answer: '', durationMs: 1, isAborted: true, turnId: 't2' } as never)
@@ -289,8 +332,8 @@ test('moving a card lights it up with an arrow, then the highlight fades away', 
   boot(on)
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
-  await ui.input({ key: 'new-0', text: 'first' })
-  await ui.input({ key: 'new-1', text: 'second' })
+  await queue(ui, 'first')
+  await queue(ui, 'second')
 
   const down = await ui.find({ type: 'Button', text: '↓' })
   await ui.press({ key: down!.key! })
@@ -306,7 +349,7 @@ test('hover mode: the icons are in the card but hidden until the pointer is over
   boot(on)
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
-  await ui.input({ key: 'new-0', text: 'hover me' })
+  await queue(ui, 'hover me')
 
   // the card's icon strip floats over its corner and starts hidden
   const stripHidden = async () => /"position":"absolute"[^}]*"display":"none"/.test(JSON.stringify(await ui.drawn()))
@@ -320,8 +363,8 @@ test('every button has a tooltip that is hidden until the pointer is over it', a
   boot(on)
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
-  await ui.input({ key: 'new-0', text: 'one' })
-  await ui.input({ key: 'new-1', text: 'two' })
+  await queue(ui, 'one')
+  await queue(ui, 'two')
 
   const drawn = JSON.stringify(await ui.drawn())
   for (const name of ['auto-send after each reply', 'previous page', 'next page', 'band height', 'columns', 'card color', 'to top', 'up one', 'down one', 'edit', 'send now', 'delete']) {
@@ -345,7 +388,7 @@ test('a survey on screen: the band yields', async ($, on) => {
   const props = { hasSurvey: true, isWorking: false, maxRows: 30, bodyColumns: 100 }
   const drawn = await $.ui
     .mount({ plugin: 'prompt-queue', surface: 'desktop', component: 'AbovePrompt', props } as never)
-    .then(ui => ui.find({ type: 'Input' }))
+    .then(ui => ui.find({ key: 'add' }))
     .catch(() => undefined)
 
   expect(drawn).toBeUndefined()
@@ -376,23 +419,6 @@ test('queues saved by older versions join the project queue: the old shared one 
   expect(await ui.find({ text: /this thread queue/ })).toBeDefined()
 })
 
-test('the input sits in a column wrapper that stretches it across the row', async ($, on) => {
-  boot(on)
-  await $.session.start(started)
-  const ui = await $.ui.mount(band('desktop'))
-
-  expect(JSON.stringify(await ui.drawn())).toMatch(/"flexGrow":1,"flexShrink":1,"flexDirection":"column","alignItems":"stretch"\},"children":\[\{"type":"Input"/)
-})
-
-test('typing keeps the draft in step, so a redraw never puts the old text back', async ($, on) => {
-  boot(on)
-  await $.session.start(started)
-  const ui = await $.ui.mount(band('desktop'))
-
-  await ui.input({ key: 'new-0', text: 'half a prompt', kind: 'change' })
-  expect((await ui.find({ type: 'Input' }))?.props.value).toBe('half a prompt')
-})
-
 test('the less used settings sit behind ⋯: hidden until hovered, and a click keeps them open', async ($, on) => {
   boot(on)
   await $.session.start(started)
@@ -406,7 +432,7 @@ test('the less used settings sit behind ⋯: hidden until hovered, and a click k
   expect(await settingsHidden()).toBe(true)
 })
 
-test('at band height L the input gets its own row and the controls go on a second row', async ($, on) => {
+test('at band height L the Add row gets its own row and the controls go on a second row', async ($, on) => {
   boot(on)
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
@@ -417,15 +443,13 @@ test('at band height L the input gets its own row and the controls go on a secon
   expect(await twoRows()).toBe(true)
 })
 
-test('the placeholder is padded with invisible spaces so the field is drawn wider', async ($, on) => {
+test('Add with an empty prompt box queues nothing', async ($, on) => {
   boot(on)
   await $.session.start(started)
   const ui = await $.ui.mount(band('desktop'))
-  const ph = String((await ui.find({ type: 'Input' }))?.props.placeholder)
+  await queue(ui, '   ')
 
-  expect(ph.startsWith('type a prompt, Enter to add')).toBe(true)
-  expect(ph.length).toBeGreaterThan('type a prompt, Enter to add'.length + 10)
-  expect(ph.slice('type a prompt, Enter to add'.length).replace(/ /g, '')).toBe('')
+  expect(await ui.find({ type: 'Button', text: '✕' })).toBeUndefined()
 })
 
 test('the /queue reply says which version is running', async ($, on) => {

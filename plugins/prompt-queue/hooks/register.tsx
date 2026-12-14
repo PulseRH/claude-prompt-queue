@@ -4,7 +4,6 @@ import type { Register } from 'claude-code'
 import type { Flash, QueuedPrompt } from '../types'
 
 const PANE = 'prompt-queue'
-const PLACEHOLDER = 'type a prompt, Enter to add'
 const VERSION = '0.5.0'
 const items = atom({ plugin: 'prompt-queue', key: 'items' } as const, [])
 const isOpen = atom({ plugin: 'prompt-queue', key: 'isOpen' } as const, true)
@@ -144,7 +143,7 @@ export const register: Register = on => {
     if (isBand && (where !== 'band' || e.props.hasSurvey)) return next(e)
     if (isPane && where !== 'pane') return next(e)
 
-    const { Box, Text, Button, Input } = $.ui.resolve(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
     const list = (await read($, items)) as QueuedPrompt[]
     const sz = (await read($, size)) as string
     const hist = (await read($, history)) as number[]
@@ -195,8 +194,6 @@ export const register: Register = on => {
     const ticking = (await read($, countdown)) as number
     const moreOpen = (await read($, isMoreOpen)) as boolean
     const editing = (await read($, editId)) as string
-    const draftText = (await read($, draft)) as string
-    const revision = (await read($, rev)) as number
 
     // re-read before every change so this thread never overwrites what another thread of the project wrote
     const mutate = async (fn: (l: QueuedPrompt[]) => QueuedPrompt[]) => {
@@ -206,33 +203,44 @@ export const register: Register = on => {
       await update($, items, () => out)
       return out
     }
-    const add = async (text: string) => {
-      const t = text.trim()
-      if (!t) return
+    // the main prompt box is the editor: Add cuts its text into a new card (or into the card being edited)
+    const add = async () => {
+      const box = await $.prompt.read()
+      const t = box.text.trim()
+      if (!t) {
+        $.ui.toast(editing ? 'The prompt box is empty: type the new wording there, then Save' : 'Type the prompt in the prompt box first, then press Add')
+        return
+      }
       const id = editing
       await (id
         ? mutate((l: QueuedPrompt[]) => l.map(i => (i.id === id ? { ...i, text: t } : i)))
         : mutate((l: QueuedPrompt[]) => [...l, { id: String(Date.now()) + Math.random(), text: t }]))
       await update($, editId, () => '')
-      await update($, draft, () => '')
       await update($, rev, (n: number) => n + 1)
-    }
-    // every keystroke: keep the draft in step, so a redraw never puts the old text back
-    const typed = async (v: string) => {
-      await update($, draft, () => v)
+      await $.prompt.fill({ text: '', mode: 'replace' })
     }
     const toggleMore = async () => {
       await update($, isMoreOpen, (v: boolean) => !v)
     }
+    // Edit puts the card's text in the prompt box; Save takes it back. A draft already there is kept safe.
     const startEdit = async (item: QueuedPrompt) => {
+      const box = await $.prompt.read()
+      if (box.text.trim() && !editing) {
+        $.ui.toast('The prompt box has text: add it to the queue or clear it, then Edit')
+        return
+      }
+      const filled = await $.prompt.fill({ text: item.text, mode: 'replace' })
+      if (!filled.isFilled) {
+        $.ui.toast('Could not put the card in the prompt box')
+        return
+      }
       await update($, editId, () => item.id)
-      await update($, draft, () => item.text)
       await update($, rev, (n: number) => n + 1)
     }
     const cancelEdit = async () => {
       await update($, editId, () => '')
-      await update($, draft, () => '')
       await update($, rev, (n: number) => n + 1)
+      await $.prompt.fill({ text: '', mode: 'replace' })
     }
 
     // auto-send: one press turns it on or off; the count is set separately
@@ -421,25 +429,12 @@ export const register: Register = on => {
     const nextText = list[0]?.text ?? ''
     const nextShort = nextText.length > 40 ? nextText.slice(0, 39) + '…' : nextText
 
-    // the built-in field cannot be resized, but the desktop sizes it to its placeholder text,
-    // so the placeholder is padded with invisible figure spaces to fill the room it has
     const twoRows = !isBand || sz === 'L'
-    const CONTROL_CELLS = 46
-    const fieldCells = Math.max(16, (twoRows ? cols : cols - CONTROL_CELLS) - 8)
-    const padCount = Math.max(0, Math.round(fieldCells * fudge) - PLACEHOLDER.length)
-    const placeholder = PLACEHOLDER + ' '.repeat(padCount)
-
     const field = (
-      <Box flexGrow={1} flexShrink={1} flexDirection="column" alignItems="stretch">
-        <Input
-          key={'new-' + revision}
-          label={editing ? 'Edit: ' : 'Queue: '}
-          placeholder={placeholder}
-          value={draftText}
-          submitLabel={editing ? 'save' : 'add'}
-          onSubmit={add}
-          onInput={(v: string) => typed(v)}
-        />
+      <Box flexGrow={1} flexShrink={1} flexDirection="row" alignItems="center" gap={1}>
+        {tip('add', <Button key="add" variant="primary" onPress={add}>{editing ? '✓ Save card' : '＋ Add prompt'}</Button>,
+          editing ? 'save the prompt box into the card' : 'move the prompt box text into a new card')}
+        <Text dimColor wrap="truncate-end">{editing ? 'editing a card in the prompt box below' : 'type in the prompt box below'}</Text>
       </Box>
     )
 
